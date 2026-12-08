@@ -19,6 +19,7 @@ namespace Rewdboy.Umbraco.EditLink
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IUmbracoContextAccessor _umbracoContextAccessor;
         private readonly IHostingEnvironment _hostingEnvironment;
+        private readonly IAuthenticationSchemeProvider _authenticationSchemeProvider;
 
         // Injecta CSS max 1 gång per request
         private const string CssInjectedKey = "Rewdboy.Umbraco.EditLink.CssInjected";
@@ -26,11 +27,13 @@ namespace Rewdboy.Umbraco.EditLink
         public EditButtonTagHelper(
             IHttpContextAccessor httpContextAccessor,
             IUmbracoContextAccessor umbracoContextAccessor,
-            IHostingEnvironment hostingEnvironment)
+            IHostingEnvironment hostingEnvironment,
+            IAuthenticationSchemeProvider authenticationSchemeProvider)
         {
             _httpContextAccessor = httpContextAccessor;
             _umbracoContextAccessor = umbracoContextAccessor;
             _hostingEnvironment = hostingEnvironment;
+            _authenticationSchemeProvider = authenticationSchemeProvider;
         }
 
         //[HtmlAttributeName("model")]
@@ -78,8 +81,9 @@ namespace Rewdboy.Umbraco.EditLink
         /// Renders the edit button. Flow:
         /// 1) Resolve <see cref="IPublishedContent"/> from <see cref="Model"/> (IPublishedContent, ContentModel or a Content-property).
         /// 2) Suppress output in preview mode.
-        /// 3) Suppress output unless the request is authenticated via the package's cookie scheme
-        ///    (set by the OpenIddict event handler when a backoffice user signs in).
+        /// 3) Suppress output unless the request is authenticated via the exposed backoffice cookie scheme:
+        ///    Umbraco's built-in <c>UmbracoBackOfficeExposed</c> scheme on 17.1.0+, otherwise the package's
+        ///    own fallback scheme (set by its OpenIddict event handler when a backoffice user signs in).
         /// 4) Optionally inject the CSS link once per request.
         /// 5) Render a positioned container with an accessible link to the backoffice edit view.
         /// The method is async to avoid blocking a thread on <see cref="AuthenticationHttpContextExtensions.AuthenticateAsync(HttpContext, string)"/>.
@@ -109,8 +113,17 @@ namespace Rewdboy.Umbraco.EditLink
                 return;
             }
 
-            // 2) Must be authenticated via our scheme (set by OpenIddict event handler)
-            var authResult = await http.AuthenticateAsync(EditLinkComposer.Scheme);
+            // 2) Must be authenticated via the exposed backoffice scheme:
+            //    Umbraco's built-in one on 17.1.0+, otherwise the package's own fallback scheme.
+            //    If the scheme is not registered (e.g. a site without backoffice), never render.
+            var scheme = EditLinkComposer.AuthenticationScheme;
+            if (await _authenticationSchemeProvider.GetSchemeAsync(scheme) is null)
+            {
+                output.SuppressOutput();
+                return;
+            }
+
+            var authResult = await http.AuthenticateAsync(scheme);
             if (!authResult.Succeeded)
             {
                 output.SuppressOutput();

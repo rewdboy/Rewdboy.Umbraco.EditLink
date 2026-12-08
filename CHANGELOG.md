@@ -1,6 +1,12 @@
 ﻿# Changelog
 
 
+## [2.3.0] – 2026-12-08
+### Changed
+- On Umbraco 17.1.0 and later the TagHelper authenticates against Umbraco's built-in exposed backoffice scheme (`UmbracoBackOfficeExposed`, cookie `UMB_UCONTEXT_EXPOSED`), and the package no longer registers its own cookie scheme or OpenIddict handler there.
+- Umbraco 16.x and 17.0.x, which lack that scheme, keep using the package's own `REWDBOY_EDITLINK` cookie as before.
+- The button is never rendered if the expected authentication scheme is not registered.
+
 ## [2.2.3] – 2026-10-02
 ### Fixed
 - Dynamic backoffice edit URL now respects configured `UmbracoPath` (for example `~/cms`) instead of using hardcoded `/umbraco/`.
