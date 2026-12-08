@@ -1,113 +1,107 @@
 ﻿# Umbraco Quick Edit Button
 
-A lightweight, non-intrusive package for **Umbraco 16+** that adds a floating **Edit Page** button on the frontend.
+A lightweight, non-intrusive package for **Umbraco 16, 17 and 18** that adds a floating **Edit Page** button on the frontend.
 
-When a user is signed in to the Umbraco backoffice, the button links directly to the current document in edit mode.
+When a user is signed in to the Umbraco backoffice, the button links directly to the current page in edit mode. Everyone else sees nothing.
 
 ![Edit link button on the front-end](https://raw.githubusercontent.com/rewdboy/Rewdboy.Umbraco.EditLink/master/docs/images/editbutton_example.png)
 
 Available on [NuGet](https://www.nuget.org/packages/Rewdboy.Umbraco.EditLink) and the [Umbraco Marketplace](https://marketplace.umbraco.com/package/rewdboy.umbraco.editlink).
 
-## Latest changes
-
-- **2.3.0:** On Umbraco 17.1.0+ the button now uses Umbraco's built-in exposed backoffice authentication (`UMB_UCONTEXT_EXPOSED` cookie) instead of the package's own cookie. Umbraco 16.x and 17.0.x keep using the package's own cookie as before.
-- **2.2.3:** Dynamic paths are now used for both the backoffice edit URL and default CSS URL (works with custom backoffice path and virtual directories / `PathBase`).
-- **2.2.2:** Improved accessibility (`aria-label`, screen-reader text, `:focus-visible`) and async TagHelper auth flow.
-
-See full release notes in [CHANGELOG.md](CHANGELOG.md).
-
 ## Features
 
-- Visible only to authenticated backoffice users
-- No client-side JavaScript
-- Opens the current page directly in Umbraco edit mode
-- Configurable button corner and offset
-- Optional automatic CSS injection
+- Visible only to signed-in backoffice users, hidden in preview mode
+- Opens the current page in Umbraco edit mode (in a new tab)
+- Choose corner and distance from the edge
+- No client-side JavaScript, no `appsettings.json` configuration
+- Default stylesheet injected automatically, or bring your own CSS
+- Works with a custom backoffice path and virtual directories (`PathBase`)
 
 ## Requirements
 
-| Umbraco | .NET | Package target |
-|---------|------|----------------|
-| 16.x    | 9    | `net9.0`       |
-| 17.x    | 10   | `net10.0`      |
-| 18.x    | 10   | `net10.0`      |
+| Umbraco      | .NET | How the login is detected                      |
+|--------------|------|------------------------------------------------|
+| 16.x         | 9    | Package's own cookie                           |
+| 17.0.x       | 10   | Package's own cookie                           |
+| 17.1.0+, 18.x | 10 | Umbraco's built-in exposed backoffice cookie (**HTTPS required**) |
 
-> This package does **not** support Umbraco 14/15.
+Umbraco 14 and 15 are not supported. See [How it works](#how-it-works--security) for details.
 
 ## Installation
 
-Install via NuGet:
+1. Install the package:
 
-`dotnet add package Rewdboy.Umbraco.EditLink`
+   ```bash
+   dotnet add package Rewdboy.Umbraco.EditLink
+   ```
 
-Register the TagHelper in `~/Views/_ViewImports.cshtml`:
+2. Register the TagHelper in `Views/_ViewImports.cshtml`:
 
-```razor
-@addTagHelper *, Rewdboy.Umbraco.EditLink
-```
+   ```razor
+   @addTagHelper *, Rewdboy.Umbraco.EditLink
+   ```
 
-## Usage
+3. Add the button to your layout (for example `Views/_Layout.cshtml`), anywhere inside `<body>`:
 
-Place the TagHelper in your layout (for example `_Layout.cshtml`):
+   ```razor
+   <umbraco-edit-button model="Model" />
+   ```
 
-`<umbraco-edit-button model="Model" />`
+4. Rebuild, sign in to the backoffice, and open a page on the frontend (over HTTPS on Umbraco 17.1.0+).
 
-The `model` input supports:
-- `IPublishedContent`
-- `ContentModel`
-- custom models exposing a readable `Content` property of type `IPublishedContent`
+The package registers itself through a composer, so no `Program.cs` changes are needed.
 
-### Attributes
+The `model` attribute accepts `IPublishedContent`, `ContentModel`, or any model with a readable `Content` property of type `IPublishedContent`. If it resolves to nothing (for example on a non-Umbraco route), the button is not rendered.
 
-- `corner`: `top-right` (default), `top-left`, `bottom-right`, `bottom-left` (also supports `tr`, `tl`, `br`, `bl`)
-- `offset`: optional pixel offset from the selected corner (negative values are clamped to `0`)
-- `inject-css`: `true` by default, set to `false` to disable automatic stylesheet injection
-- `css-url`: optional custom stylesheet URL
-- `title`: button title / aria-label text (default: `Edit page`)
+## Attributes
+
+| Attribute    | Default     | Description |
+|--------------|-------------|-------------|
+| `corner`     | `top-right` | `top-right`, `top-left`, `bottom-right` or `bottom-left` (short forms `tr`, `tl`, `br`, `bl`) |
+| `offset`     | `16`        | Distance in pixels from the corner. Negative values become `0`. |
+| `title`      | `Edit page` | Tooltip and accessible label for the button |
+| `inject-css` | `true`      | Set to `false` to skip the default stylesheet |
+| `css-url`    |             | Use your own stylesheet instead of the default one |
 
 Examples:
 
-`<umbraco-edit-button model="Model" corner="tl" offset="24" />`
-
-`<umbraco-edit-button model="Model" inject-css="false" />`
-
-`<umbraco-edit-button model="Model" css-url="/css/my-editbutton.css" />`
-
-## How it works / Security
-
-Since Umbraco 14 the backoffice signs in with OpenIddict bearer tokens, so the classic backoffice cookie is not available on frontend requests. The package solves this differently depending on the Umbraco version:
-
-- **Umbraco 17.1.0 and later:** Umbraco itself exposes the backoffice login outside the backoffice through the `UmbracoBackOfficeExposed` authentication scheme (`Constants.Security.BackOfficeExposedAuthenticationType`, cookie `UMB_UCONTEXT_EXPOSED`). The package uses that scheme and registers nothing of its own.
-- **Umbraco 16.x and 17.0.x:** that scheme does not exist yet, so the package uses OpenIddict server events to keep a small, dedicated cookie (`REWDBOY_EDITLINK`) in sync. On token generation it signs in a minimal principal on its own cookie scheme, and on token revocation it signs that cookie out.
-
-In both cases the TagHelper calls `AuthenticateAsync` on the scheme before rendering, and the button is never rendered in preview mode.
-
-The edit URL still points to Umbraco backoffice and therefore requires normal Umbraco authorization.
+```razor
+<umbraco-edit-button model="Model" corner="bl" offset="24" title="Edit this page" />
+<umbraco-edit-button model="Model" css-url="/css/my-editbutton.css" />
+<umbraco-edit-button model="Model" inject-css="false" />
+```
 
 ## Custom styling
 
-Default stylesheet path (when `inject-css="true"` and `css-url` is not set):
+The default stylesheet is served from `/_content/Rewdboy.Umbraco.EditLink/css/editbutton.css` and is added once per page.
 
-`/_content/Rewdboy.Umbraco.EditLink/css/editbutton.css`
+To restyle the button, either override these classes in your own CSS or point `css-url` to a stylesheet of your own:
 
-This URL is generated as an absolute URL via Umbraco hosting APIs, so it works with custom app `PathBase`.
+- `.rewdboy-editlink-container` (positioned wrapper, uses the `--rewdboy-editlink-offset` CSS variable)
+- `.rewdboy-corner-top-right`, `.rewdboy-corner-top-left`, `.rewdboy-corner-bottom-right`, `.rewdboy-corner-bottom-left`
+- `.edit-page-btn` (the link itself)
+- `.rewdboy-visually-hidden` (screen-reader text)
 
-Available CSS classes:
+## How it works / Security
 
-- `.rewdboy-editlink-container`
-- `.edit-page-btn`
-- `.rewdboy-corner-top-right`
-- `.rewdboy-corner-top-left`
-- `.rewdboy-corner-bottom-right`
-- `.rewdboy-corner-bottom-left`
-- `.rewdboy-visually-hidden`
+Since Umbraco 14 the backoffice signs in with OpenIddict tokens, so a normal backoffice cookie is not available on frontend requests. The package handles this per version:
+
+- **Umbraco 17.1.0 and later:** Umbraco exposes the backoffice login to the frontend through its built-in `UmbracoBackOfficeExposed` scheme (cookie `UMB_UCONTEXT_EXPOSED`). The package uses that and registers nothing of its own. Umbraco always marks this cookie as `Secure`, so **the browser only sends it over HTTPS**.
+- **Umbraco 16.x and 17.0.x:** the built-in scheme does not exist, so the package keeps a small cookie of its own (`REWDBOY_EDITLINK`, HttpOnly, 12 hours sliding) in sync with the backoffice login. It is set when the backoffice issues a token and removed when the backoffice signs out. Works over HTTP and HTTPS.
+
+The button is never rendered in preview mode. It is only a link: opening the backoffice still requires normal Umbraco authorization.
 
 ## Troubleshooting
 
-- **Button not visible:** verify `@addTagHelper *, Rewdboy.Umbraco.EditLink` exists in `_ViewImports.cshtml`.
-- **Logged in but no button:** sign out and sign back in to backoffice so the edit-link cookie is refreshed. On Umbraco 17.1.0+ the built-in exposed cookie is only sent over HTTPS, so browse the frontend over HTTPS.
-- **Preview mode:** the button is intentionally hidden.
-- **Custom backoffice path / virtual directory:** supported in 2.2.3+.
+- **No button at all:** check that `@addTagHelper *, Rewdboy.Umbraco.EditLink` is in `_ViewImports.cshtml` and that `model` gets the current page.
+- **Signed in but no button:** sign out of the backoffice and sign in again so the cookie is set. This is also needed once after upgrading to 2.3.0 on Umbraco 17.1.0+.
+- **Works on HTTPS but not on HTTP (Umbraco 17.1.0+):** expected, the built-in cookie is HTTPS-only. Run the site over HTTPS locally too (`dotnet dev-certs https --trust`).
+- **Frontend on a different domain than the backoffice:** the browser will not share the cookie between domains, so the button cannot appear.
+- **Preview mode:** the button is hidden on purpose.
+
+## Changelog
+
+Latest: **2.3.0** uses Umbraco's built-in exposed backoffice login on 17.1.0+ and keeps the package's own cookie on 16.x and 17.0.x. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
